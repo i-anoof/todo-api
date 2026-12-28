@@ -7,7 +7,7 @@ const db = new Database("todos.db");
 db.exec(`
     CREATE TABLE IF NOT EXISTS todos (
     id INTEGER PRIMARY KEY AUTOINCREMENT ,
-    text TEXT NOT NULL,
+    text TEXT NOT NULL UNIQUE COLLATE NOCASE,
     done INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )
@@ -15,6 +15,15 @@ db.exec(`
 
 const app = express ();
 app.use(express.json());
+
+function handleDbError(error, res) {
+  if (error.code === "SQLITE_CONSTRAINT_UNIQUE") {
+    return res.status(409).json({ error: "Task already exists" });
+  } else {
+    console.log(error);
+    return res.status(500).json({ error: "Server Error" });
+  }
+};
 
 //Read all
 app.get("/api/todos", (req, res) => {
@@ -54,11 +63,14 @@ app.post("/api/todos", (req, res) => {
         return res.status(400).json({ error: "Text is required"});
     }
 
+    try {
     const result = db.prepare("INSERT INTO todos (text) VALUES (?)").run(text);
-
-    const id = (result.lastInsertRowid);
+    const id = result.lastInsertRowid;
     const row = db.prepare("SELECT * FROM todos WHERE id = ?").get(id);
     res.status(201).json({ ...row, done: Boolean(row.done) });
+    } catch (error) {
+        return handleDbError(error, res);
+    }
 });
 
 app.put("/api/todos/:id", (req, res) => {
@@ -69,17 +81,22 @@ app.put("/api/todos/:id", (req, res) => {
         return res.status(400).json({ error: "Text is required"});
     }
 
-
-    const result = db
+    try{
+        const result = db
         .prepare("UPDATE todos SET text = ? WHERE id = ?")
         .run(text, id);
-
+    
     if (result.changes === 0) {
         return res.status(404).json({ error: "Not found"})
     }
 
     const row = db.prepare("SELECT * FROM todos WHERE id = ?").get(id);
     res.json({ ...row, done: Boolean(row.done) });
+
+    } catch (error) {
+        return handleDbError(error, res);
+    }
+
 });
 
 //Toggle done
