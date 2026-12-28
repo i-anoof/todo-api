@@ -18,8 +18,20 @@ app.use(express.json());
 
 //Read all
 app.get("/api/todos", (req, res) => {
-    const rows = db.prepare("SELECT * FROM todos ORDER BY id").all();
-    const todos = rows.map((r) => ({...r, done: Boolean(r.done) }));
+    const filter = req.query.done;
+
+    let rows;
+    if (filter !== undefined && filter !== "true" && filter !== "false") {
+      return res.status(400).json({ error: "done must be true or false" });
+    }
+
+    if (filter === undefined) {
+        rows = db.prepare("SELECT * FROM todos ORDER BY id").all();
+    } else {
+        rows = db.prepare("SELECT * FROM todos WHERE done = ? ORDER BY id").all(filter === "true" ? 1 : 0);
+    }
+
+    const todos = rows.map((rows) => ({ ...rows, done: Boolean(rows.done) }));
     res.json(todos);
 });
 
